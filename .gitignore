@@ -1,0 +1,10 @@
+# Local dev HTTPS certs (never commit private keys)
+.certs/
+*.crt
+*.key
+
+# Python / OS artifacts
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

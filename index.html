@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Nocturne XR Studio — WebXR Electronic Music Room</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #070911;
+      --panel: rgba(14, 18, 29, 0.82);
+      --border: rgba(120, 165, 255, 0.22);
+      --text: #e9effc;
+      --muted: #8ea0c2;
+      --cyan: #38e8ff;
+      --magenta: #ff52b8;
+      --amber: #ffa838;
+      --green: #26f5a8;
+      --red: #ff3b5c;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+
+    #viewport {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+    }
+
+    /* Glassmorphic Top Studio HUD */
+    #hud {
+      position: fixed; top: 12px; left: 12px; right: 12px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap;
+      padding: 8px 14px;
+      background: var(--panel);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      z-index: 10;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    .hud-group {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex; align-items: center; gap: 8px;
+      font-weight: 700; letter-spacing: 0.08em; font-size: 13px;
+      color: #f4f7ff; margin-right: 6px;
+    }
+    .brand-dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--cyan), var(--magenta));
+      box-shadow: 0 0 10px var(--cyan);
+    }
+
+    button, select {
+      appearance: none;
+      background: rgba(28, 35, 52, 0.9);
+      color: var(--text);
+      border: 1px solid rgba(130, 165, 235, 0.25);
+      border-radius: 7px;
+      padding: 6px 11px;
+      font-size: 12px; font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    button:hover, select:hover {
+      border-color: var(--cyan);
+      background: rgba(40, 50, 76, 0.95);
+    }
+    button.active {
+      background: rgba(38, 245, 168, 0.18);
+      border-color: var(--green);
+      color: var(--green);
+    }
+    button.recording {
+      background: rgba(255, 59, 92, 0.25);
+      border-color: var(--red);
+      color: #ff8a9e;
+      animation: pulseRec 1.1s infinite;
+    }
+    button.xr-btn {
+      background: linear-gradient(135deg, rgba(56, 232, 255, 0.16), rgba(194, 120, 255, 0.22));
+      border-color: rgba(120, 220, 255, 0.45);
+    }
+    button.xr-btn.ready {
+      border-color: var(--cyan);
+      box-shadow: 0 0 12px rgba(56, 232, 255, 0.28);
+    }
+
+    @keyframes pulseRec {
+      0%, 100% { box-shadow: 0 0 0 rgba(255, 59, 92, 0.4); }
+      50% { box-shadow: 0 0 14px rgba(255, 59, 92, 0.75); }
+    }
+
+    #midi-status {
+      font-size: 11px; color: var(--muted);
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: rgba(10, 14, 24, 0.7);
+      border: 1px solid rgba(130, 165, 235, 0.15);
+    }
+
+    /* Live Floating Parameter Readout */
+    #hover-toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      padding: 7px 16px;
+      background: rgba(12, 16, 28, 0.88);
+      border: 1px solid rgba(56, 232, 255, 0.35);
+      border-radius: 999px;
+      font-size: 12px; font-weight: 600; color: #dff7ff;
+      pointer-events: none;
+      opacity: 0; transition: opacity 0.14s ease;
+      z-index: 12;
+      white-space: nowrap;
+    }
+    #hover-toast.visible { opacity: 1; }
+
+    /* Quick-Start Splash Overlay (unlocks Web Audio cleanly on first click) */
+    #splash-overlay {
+      position: fixed; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 42%, rgba(20, 26, 48, 0.86), rgba(6, 8, 15, 0.96));
+      backdrop-filter: blur(8px);
+      z-index: 30;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    #splash-overlay.hidden {
+      opacity: 0; visibility: hidden; pointer-events: none;
+    }
+
+    .splash-card {
+      max-width: 560px; width: 92%;
+      padding: 32px 34px;
+      border-radius: 18px;
+      background: rgba(15, 19, 32, 0.92);
+      border: 1px solid rgba(120, 185, 255, 0.28);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      text-align: center;
+    }
+    .splash-card h1 {
+      font-size: 28px; font-weight: 800; letter-spacing: 0.08em;
+      background: linear-gradient(90deg, #38e8ff, #c278ff, #ff70b8);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin-bottom: 8px;
+    }
+    .splash-card p.sub {
+      color: var(--muted); font-size: 14px; line-height: 1.5; margin-bottom: 22px;
+    }
+    .splash-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+      text-align: left; margin-bottom: 24px; font-size: 12px; color: #c7d4ee;
+    }
+    .splash-item {
+      padding: 10px 12px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(130, 165, 235, 0.14);
+    }
+    .splash-item strong { color: var(--cyan); display: block; margin-bottom: 2px; }
+
+    #btn-enter-studio {
+      padding: 12px 30px; font-size: 15px; font-weight: 700;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #25b8e8, #9b4dff);
+      border: none; color: #fff;
+      box-shadow: 0 8px 26px rgba(56, 200, 255, 0.35);
+    }
+    #btn-enter-studio:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 30px rgba(155, 77, 255, 0.45);
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <header id="hud">
+    <div class="hud-group">
+      <div class="brand"><span class="brand-dot"></span>NOCTURNE XR</div>
+      <button id="btn-audio">Init Audio</button>
+      <button id="btn-play">Play</button>
+      <select id="sel-preset" title="Studio Scene Preset"></select>
+    </div>
+
+    <div class="hud-group">
+      <span id="midi-status">MIDI: Click Init Audio</span>
+      <button id="btn-rec">Rec WAV</button>
+      <button id="btn-save">Save JSON</button>
+      <button id="btn-load">Load JSON</button>
+      <input id="file-load-json" type="file" accept=".json" hidden />
+      <button id="btn-vr" class="xr-btn">Enter VR</button>
+      <button id="btn-mr" class="xr-btn">Quest 3 MR</button>
+    </div>
+  </header>
+
+  <div id="hover-toast"></div>
+
+  <div id="splash-overlay">
+    <div class="splash-card">
+      <h1>NOCTURNE XR STUDIO</h1>
+      <p class="sub">
+        Professional WebXR electronic music room for lush ambient synthwave,
+        semi-modular granular synthesis &amp; warm lo-fi tape mastering.
+      </p>
+      <div class="splash-grid">
+        <div class="splash-item">
+          <strong>4 Off-Main-Thread DSP Engines</strong>
+          Juno-V 8-Voice ZDF Poly Synth, Nebula Granular/FM Modular, Kinetix-8 Drums &amp; FDN Shimmer Tape Master.
+        </div>
+        <div class="splash-item">
+          <strong>Quest 3 VR &amp; Mixed Reality</strong>
+          Toggle MR Passthrough &amp; grab the front Desk Alignment Bar to float the rig over your real MIDI keyboard.
+        </div>
+        <div class="splash-item">
+          <strong>Tactile Patching &amp; WebMIDI</strong>
+          Drag glowing 3D patch cables between any jacks. Connect hardware MIDI keyboards or Shift+Right-Click knobs for CC Learn.
+        </div>
+        <div class="splash-item">
+          <strong>Desktop Controls</strong>
+          Orbit with Mouse, Drag Knobs (Shift = Fine), Space = Play/Stop, QWERTY Z-M / Q-P = Play Synth, Drop WAV files to sample.
+        </div>
+      </div>
+      <button id="btn-enter-studio">Power On Studio &amp; Jam</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
